@@ -48,3 +48,7 @@ Backlog / Todo / In Progress / PR Open / CI / Review / Blocked / Done selon [coc
 Trois issues historiques ouvertes #13/#14/#487, aucune PR ouverte avant création de cette branche. Dernier smoke live consulté (08/12) échoue sur conformité Le Studio Tech ; ne pas réactiver sans revue valide. Backup Restore du 07/12 réussi ; ce n'est pas une preuve de staging/production. Les gates CI exactes de cette PR restent à vérifier. Le cockpit documenté mentionne un ancien nom de repo ; activation/synchronisation réelle non vérifiée.
 
 Références : [matrice de tests](../development/test-matrix.md), [références design](design-references.md), [production readiness](v1-production-readiness.md).
+
+## Livraison incrémentale et recette UTM (#688)
+
+Chaque incrément V1 cohérent devient candidat à la livraison après merge autorisé, CI complète sur le SHA intégré et validation des images immuables. Réutiliser `deploy/` et les workflows existants. Isoler DEV, CI et staging UTM (bases, volumes, secrets). Préparer notes de version, SHA/digests, sauvegarde, migrations, smoke tests et rollback. Distinguer prêt à déployer, déployé en recette et stable validé. Aucun accès VM ou déploiement sans autorisation ; aucune production automatique. Le backend porte [#688](https://github.com/eissasoubhi/jobpilot/issues/688), qualité et UX contribuent à la recette. Poursuivre les lots indépendants.
