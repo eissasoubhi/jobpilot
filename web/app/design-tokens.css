@@ -16,6 +16,15 @@
   --radius-xl: 16px;
   --radius-pill: 999px;
 
+  /* V1 brand reference: opt-in until shared primitives and shell are audited.
+     Brand is not a success/status color. */
+  --brand-forest: #24513d;
+  --brand-sage: #e7efe0;
+  --brand-ivory: #f6f7f1;
+  --brand-white: #ffffff;
+  --brand-ink: #26342b;
+  --brand-muted: #526357;
+
   /* Semantic colors reuse the current JobPilot palette. */
   --color-canvas: var(--bg);
   --color-surface: var(--panel);
