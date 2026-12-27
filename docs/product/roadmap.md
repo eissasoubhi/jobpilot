@@ -19,7 +19,7 @@ La roadmap opérationnelle ci-dessous décrit l’état réel du projet et les p
 
 ## Plan d'amélioration V1 — validé le 26/12/2026
 
-Le [plan d'amélioration](improvement-plan.md) précise les lots Qualité/Sécurité (#680), UX/UI/Contenu (#681) et Backend/Produit (#682), sous l'épic #13 et en coordination avec #14 et #487. Les [références design](design-references.md) et la [matrice de tests](../development/test-matrix.md) complètent les documents existants. Les issues et PR constituent la source de vérité pour le suivi des preuves et statuts ; aucune livraison n'est déclarée sur la seule présence de documentation. V1 reste prioritaire, aucun merge automatique.
+Le [plan d'amélioration](improvement-plan.md) précise les lots Qualité/Sécurité (#680), UX/UI/Contenu (#681) et Backend/Produit (#682), sous l'épic #13 et en coordination avec #14 et #487. Les [références design](design-references.md) et la [matrice de tests](../development/test-matrix.md) complètent les documents existants. Les issues et PR constituent la source de vérité pour le suivi des preuves et statuts ; aucune livraison n'est déclarée sur la seule présence de documentation. V1 reste prioritaire. Depuis le 27/12/2026, le propriétaire autorise le pilotage à merger les PR ordinaires entièrement validées, conformément à AGENTS.md et à la Definition of Done ; les validations manuelles indispensables restent obligatoires.
 
 ## Phase 0 — Fondation — livrée
 
