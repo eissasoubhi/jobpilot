@@ -166,4 +166,66 @@ final class SourceConversionReportApiTest extends WebTestCase
         self::assertEquals($report, $payload);
     }
 
+    public function testProjectionAtCatalogScale(): void
+    {
+        static::createClient();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $connection = $em->getConnection();
+        $service = static::getContainer()->get(\App\Service\SourceConversionReportService::class);
+
+        // Independent, rolled-back fixtures; bootstrap already enforces a local
+        // PostgreSQL database whose name ends in _test.
+        foreach ([100, 1000, 10000] as $count) {
+            $code = 'scale-'.bin2hex(random_bytes(6));
+            $connection->beginTransaction();
+            try {
+                $connection->executeStatement(<<<'SQL'
+                    WITH params AS (
+                        SELECT CAST(:code AS text) AS code, CAST(:count AS int) AS amount
+                    ), inserted AS (
+                        INSERT INTO job_offer (
+                            source, source_code, external_id, title, company, location,
+                            contract_type, work_mode, language, description, discovered_at,
+                            score, score_reasons, status, raw_data
+                        )
+                        SELECT code, code, code || '-' || n, 'Synthetic offer', 'Example', 'Paris',
+                            'Freelance', 'Hybrid', 'fr', repeat('x', 8192), CURRENT_TIMESTAMP,
+                            75, '[]'::json, 'DISCOVERED', json_build_object('payload', repeat('y', 8192))
+                        FROM params CROSS JOIN LATERAL generate_series(1, amount) AS series(n)
+                        RETURNING id, source_code, external_id
+                    )
+                    INSERT INTO job_source_occurrence (
+                        job_offer_id, source_code, source_name, external_id, match_type,
+                        match_score, match_reasons, raw_data, first_seen_at, last_seen_at
+                    )
+                    SELECT id, source_code, 'Synthetic source', external_id, 'PRIMARY',
+                        100, '[]'::json, json_build_object('payload', repeat('z', 8192)),
+                        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                    FROM inserted
+                    SQL, ['code' => $code, 'count' => $count]);
+
+                gc_collect_cycles();
+                $before = memory_get_usage(true);
+                memory_reset_peak_usage();
+                $start = hrtime(true);
+                $report = $service->report();
+                $elapsedMs = (hrtime(true) - $start) / 1e6;
+                $additionalBytes = max(0, memory_get_peak_usage(true) - $before);
+
+                $sources = array_column($report['sources'], null, 'code');
+                self::assertSame($count, $sources[$code]['offers']);
+                self::assertSame(0, $sources[$code]['applications']);
+                self::assertEquals(75.0, $sources[$code]['averageMatchingScore']);
+                self::assertSame([], $em->getUnitOfWork()->getIdentityMap());
+                // Bound incremental PHP allocation, rather than a flaky wall-clock threshold.
+                self::assertLessThan(32 * 1024 * 1024, $additionalBytes, 'Projection allocation budget at '.$count.' offers');
+                fwrite(STDERR, sprintf("Reporting projection: %d synthetic offers, %.1f ms, %.2f MiB additional PHP allocation\n",
+                    $count, $elapsedMs, $additionalBytes / 1048576));
+                unset($report, $sources);
+            } finally {
+                $connection->rollBack();
+            }
+        }
+    }
+
 }
