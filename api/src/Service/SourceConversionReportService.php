@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Service;
 
-use App\Entity\Application;
-use App\Entity\JobOffer;
 use Doctrine\ORM\EntityManagerInterface;
 
 final class SourceConversionReportService
@@ -22,38 +20,76 @@ final class SourceConversionReportService
         $sourceRows = [];
         $contractTypeRows = [];
         $workModeRows = [];
-        $jobs = $this->em->getRepository(JobOffer::class)->findAll();
-        $applications = $this->em->getRepository(Application::class)->findAll();
-        $applicationsByJob = [];
+        // PostgreSQL read projection: aggregate applications once, and select only
+        // the offer/occurrence fields needed for reporting. Do not hydrate managed
+        // entities or load raw payloads, descriptions, CVs and message bodies.
+        $rows = $this->em->getConnection()->iterateAssociative(<<<'SQL'
+            WITH application_counts AS (
+                SELECT job_offer_id,
+                    COUNT(*) AS applications,
+                    COUNT(*) FILTER (WHERE submitted_at IS NOT NULL OR status IN (
+                        'SUBMITTED', 'APPLICATION_CONFIRMED', 'RESPONSE_RECEIVED',
+                        'INFORMATION_REQUESTED', 'INTERVIEW', 'REJECTED'
+                    )) AS submitted,
+                    COUNT(*) FILTER (WHERE status IN (
+                        'RESPONSE_RECEIVED', 'INFORMATION_REQUESTED', 'INTERVIEW', 'REJECTED'
+                    )) AS responses,
+                    COUNT(*) FILTER (WHERE status = 'INTERVIEW') AS interviews,
+                    COUNT(*) FILTER (WHERE status = 'REJECTED') AS rejections
+                FROM application
+                GROUP BY job_offer_id
+            )
+            SELECT j.id AS job_id, j.source, j.source_code AS legacy_source_code,
+                j.contract_type, j.work_mode, j.score, j.proposed_tjm, j.proposed_salary,
+                o.id AS occurrence_id, o.source_code, o.source_name,
+                CASE WHEN json_typeof(o.raw_data::json->'alertPlatform') IN ('string', 'number', 'boolean')
+                    THEN o.raw_data->>'alertPlatform' ELSE NULL END AS origin_platform,
+                COALESCE(a.applications, 0) AS applications,
+                COALESCE(a.submitted, 0) AS submitted,
+                COALESCE(a.responses, 0) AS responses,
+                COALESCE(a.interviews, 0) AS interviews,
+                COALESCE(a.rejections, 0) AS rejections
+            FROM job_offer j
+            LEFT JOIN application_counts a ON a.job_offer_id = j.id
+            LEFT JOIN job_source_occurrence o ON o.job_offer_id = j.id
+            ORDER BY j.id ASC, o.first_seen_at ASC, o.id ASC
+            SQL);
 
-        foreach ($applications as $application) {
-            $jobId = $application->getJobOffer()->getId();
-            if ($jobId !== null) {
-                $applicationsByJob[$jobId][] = $application;
+        $lastJobId = null;
+        $seenCodes = [];
+        $offerCount = 0;
+        $applicationCount = 0;
+        foreach ($rows as $job) {
+            $jobId = (int) $job['job_id'];
+            if ($jobId !== $lastJobId) {
+                $lastJobId = $jobId;
+                $seenCodes = [];
+                ++$offerCount;
+                $applicationCount += (int) $job['applications'];
+                $this->accumulateByStoredValue($contractTypeRows, $job['contract_type'], $job);
+                $this->accumulateByStoredValue($workModeRows, $job['work_mode'], $job);
             }
-        }
 
-        foreach ($jobs as $job) {
-            $jobApplications = $applicationsByJob[$job->getId() ?? 0] ?? [];
-            $sources = $job->toArray()['sources'] ?? [];
-            $seenCodes = [];
-
-            foreach (is_array($sources) ? $sources : [] as $source) {
-                if (!is_array($source)) {
-                    continue;
+            // Preserve the legacy fallback and one attribution per source per offer.
+            if ($job['occurrence_id'] === null) {
+                $code = $job['legacy_source_code'] ?? strtolower(preg_replace('/[^a-z0-9]+/i', '-', $job['source']) ?? 'manual');
+                $name = $job['source'];
+            } else {
+                $code = $job['source_code'];
+                $name = $job['source_name'];
+                $platform = trim((string) ($job['origin_platform'] ?? ''));
+                if ($platform !== '') {
+                    $name = mb_substr($platform, 0, 120).' via '.$name;
                 }
-
-                $code = strtolower(trim((string) ($source['sourceCode'] ?? 'manual')));
-                if ($code === '' || isset($seenCodes[$code])) {
-                    continue;
-                }
-                $seenCodes[$code] = true;
-                $name = trim((string) ($source['sourceName'] ?? $code));
-                $this->accumulate($sourceRows, $code, $name !== '' ? $name : $code, $job, $jobApplications);
             }
 
-            $this->accumulateByStoredValue($contractTypeRows, $job->getContractType(), $job, $jobApplications);
-            $this->accumulateByStoredValue($workModeRows, $job->getWorkMode(), $job, $jobApplications);
+            $code = strtolower(trim($code));
+            if ($code === '' || isset($seenCodes[$code])) {
+                continue;
+            }
+            $seenCodes[$code] = true;
+            $name = trim($name);
+            $this->accumulate($sourceRows, $code, $name !== '' ? $name : $code, $job);
         }
 
         $sources = $this->finalizeRows($sourceRows);
@@ -65,8 +101,8 @@ final class SourceConversionReportService
             'contractTypes' => $contractTypes,
             'workModes' => $workModes,
             'totals' => [
-                'offers' => count($jobs),
-                'applications' => count($applications),
+                'offers' => $offerCount,
+                'applications' => $applicationCount,
                 'sources' => count($sources),
                 'contractTypes' => count($contractTypes),
                 'workModes' => count($workModes),
@@ -75,9 +111,9 @@ final class SourceConversionReportService
     }
 
     /** @param array<string, array<string, int|string>> $rows
-     *  @param list<Application> $applications
+     *  @param array<string, mixed> $job
      */
-    private function accumulateByStoredValue(array &$rows, string $value, JobOffer $job, array $applications): void
+    private function accumulateByStoredValue(array &$rows, string $value, array $job): void
     {
         $trimmedValue = trim($value);
         $this->accumulate(
@@ -85,14 +121,13 @@ final class SourceConversionReportService
             $trimmedValue === '' ? 'unknown' : mb_strtolower($trimmedValue),
             $trimmedValue === '' ? 'Non renseigné' : $trimmedValue,
             $job,
-            $applications,
         );
     }
 
     /** @param array<string, array<string, int|string>> $rows
-     *  @param list<Application> $applications
+     *  @param array<string, mixed> $job
      */
-    private function accumulate(array &$rows, string $code, string $name, JobOffer $job, array $applications): void
+    private function accumulate(array &$rows, string $code, string $name, array $job): void
     {
         $rows[$code] ??= [
             'code' => $code,
@@ -111,40 +146,25 @@ final class SourceConversionReportService
             'strongMatches' => 0,
         ];
         ++$rows[$code]['offers'];
-        $rows[$code]['matchingScoreTotal'] += $job->getScore();
-        if ($job->getScore() >= self::STRONG_MATCH_THRESHOLD) {
+        $rows[$code]['matchingScoreTotal'] += (int) $job['score'];
+        if ((int) $job['score'] >= self::STRONG_MATCH_THRESHOLD) {
             ++$rows[$code]['strongMatches'];
         }
 
-        $proposedTjm = $job->getProposedTjm();
+        $proposedTjm = $job['proposed_tjm'] === null ? null : (int) $job['proposed_tjm'];
         if ($proposedTjm !== null) {
             ++$rows[$code]['tjmProposalCount'];
             $rows[$code]['proposedTjmTotal'] += $proposedTjm;
         }
 
-        $proposedSalary = $job->getProposedSalary();
+        $proposedSalary = $job['proposed_salary'] === null ? null : (int) $job['proposed_salary'];
         if ($proposedSalary !== null) {
             ++$rows[$code]['salaryProposalCount'];
             $rows[$code]['proposedSalaryTotal'] += $proposedSalary;
         }
 
-        foreach ($applications as $application) {
-            ++$rows[$code]['applications'];
-            $status = $application->getStatus();
-            if ($application->getSubmittedAt() !== null || in_array($status, [
-                'SUBMITTED', 'APPLICATION_CONFIRMED', 'RESPONSE_RECEIVED', 'INFORMATION_REQUESTED', 'INTERVIEW', 'REJECTED',
-            ], true)) {
-                ++$rows[$code]['submitted'];
-            }
-            if (in_array($status, ['RESPONSE_RECEIVED', 'INFORMATION_REQUESTED', 'INTERVIEW', 'REJECTED'], true)) {
-                ++$rows[$code]['responses'];
-            }
-            if ($status === 'INTERVIEW') {
-                ++$rows[$code]['interviews'];
-            }
-            if ($status === 'REJECTED') {
-                ++$rows[$code]['rejections'];
-            }
+        foreach (['applications', 'submitted', 'responses', 'interviews', 'rejections'] as $metric) {
+            $rows[$code][$metric] += (int) $job[$metric];
         }
     }
 
