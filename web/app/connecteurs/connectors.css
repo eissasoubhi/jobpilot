@@ -1,6 +1,6 @@
 /* Scoped operational treatment for /connecteurs. */
 ul[aria-label="Connecteurs disponibles"] {
-  overflow: hidden;
+  min-width: 0;
   border: 1px solid var(--color-border, var(--line));
   border-radius: var(--radius-lg, 12px);
   background: var(--color-surface, var(--panel));
@@ -85,4 +85,31 @@ ul[aria-label="Connecteurs disponibles"] summary:focus-visible {
   ul[aria-label="Connecteurs disponibles"] > li {
     transition: none;
   }
+}
+
+/* Long diagnostic messages, URLs and parser identifiers must wrap rather than
+   expand the document or be clipped by the list container. */
+ul[aria-label="Connecteurs disponibles"],
+ul[aria-label="Historique des synchronisations"],
+ul[aria-label="Incidents persistants des connecteurs"] {
+  overflow-wrap: anywhere;
+}
+
+ul[aria-label="Connecteurs disponibles"] > li:first-child {
+  border-start-start-radius: inherit;
+  border-start-end-radius: inherit;
+}
+
+ul[aria-label="Connecteurs disponibles"] > li:last-child {
+  border-end-start-radius: inherit;
+  border-end-end-radius: inherit;
+}
+
+ul[aria-label="Connecteurs disponibles"] .badge,
+ul[aria-label="Historique des synchronisations"] .badge,
+ul[aria-label="Incidents persistants des connecteurs"] .badge {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
