@@ -52,3 +52,20 @@ Références : [matrice de tests](../development/test-matrix.md), [références 
 ## Livraison incrémentale et recette UTM (#688)
 
 Chaque incrément V1 cohérent devient candidat à la livraison après merge autorisé, CI complète sur le SHA intégré et validation des images immuables. Réutiliser `deploy/` et les workflows existants. Isoler DEV, CI et staging UTM (bases, volumes, secrets). Préparer notes de version, SHA/digests, sauvegarde, migrations, smoke tests et rollback. Distinguer prêt à déployer, déployé en recette et stable validé. Aucun accès VM ou déploiement sans autorisation ; aucune production automatique. Le backend porte [#688](https://github.com/eissasoubhi/jobpilot/issues/688), qualité et UX contribuent à la recette. Poursuivre les lots indépendants.
+
+
+## Stabilisation issue du diagnostic local — 2026-12-28
+
+Priorité validée par le propriétaire : corriger les anomalies observées avant de reprendre les évolutions V1. Réutiliser les issues existantes et ne pas ouvrir de chantier concurrent. Les observations visuelles doivent être reproduites sur le SHA courant ; le manifeste SiteLens était obsolète, mais le défaut PHP a été reproduit localement sur aa7361a5.
+
+| Ordre | Lot | Suivi | Preuve de sortie |
+|---|---|---|---|
+| 1 — P0 | API JSON et saturation PHP 128 Mio, N+1 reporting | #689 / #690 | Contrats dashboard, conversion et détail via proxy, tests 100/1k/10k et mémoire mesurée, CI exacte, recette locale |
+| 2 — P0 | Lectures et rendu des listes Offres, CRM, Messagerie | #682 / #685 + #681 | Pagination réelle, conservation filtres/tri/sélection/statuts, fixtures volumineuses, DOM borné et mesures |
+| 3 — P0 sécurité | Vulnérabilités npm (13 signalées dont 4 critiques) et installations déterministes | #691 / #680 | Audit détaillé et exploitabilité, lockfile, npm ci, remédiations ciblées et tests ; pas de fix --force |
+| 4 — P1 | Overflow Connecteurs et Scraping, responsive | #681 | Aucun débordement de page à 390/768/1440 px, textes longs fictifs, vérification clavier et rendu réel |
+| 5 — P1 | Graphiques, chargements, CLS et accessibilité | #681 / #680 | États success/loading/empty/error, données cohérentes, stabilité mesurée ; cible CLS <= 0,1 en build production, anomalies d'extension exclues après vérification |
+| 6 — P1 | Storybook reproductible, navigation et centre d'actions | #681 / #684 / #691 | Storybook réel, parité fonctionnelle, UX writing, direction validée |
+| 7 | Recette de stabilisation et livraison | #688 | SHA exact, CI et images immuables, recette isolée et nouveau diagnostic comparable |
+
+Coordination : le backend termine #690 avant #685 ; qualité complète les preuves et traite #691 sans conflit avec UX ; UX reprend les anomalies responsive et visuelles indépendantes des contrats API. Le pilotage synchronise les branches et merge séquentiellement après validation complète. Préserver tous les contrôles d'envoi et de conformité. Aucune base réelle pour les tests, aucune publication d'archive SiteLens, aucune action externe réelle ou déploiement VM non autorisé. Une CI verte ne suffit pas pour déclarer un défaut utilisateur corrigé sans recette appropriée.
