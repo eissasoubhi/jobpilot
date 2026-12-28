@@ -98,4 +98,72 @@ final class SourceConversionReportApiTest extends WebTestCase
         self::assertSame(1, $workMode['tjmProposalCount']);
         self::assertSame(1, $workMode['salaryProposalCount']);
     }
+
+    public function testReportDoesNotHydrateLargePayloadsAndPreservesCanonicalAttribution(): void
+    {
+        $client = static::createClient();
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $suffix = bin2hex(random_bytes(5));
+        $code = 'projection-'.$suffix;
+        $legacy = 'Legacy '.$suffix;
+        $rawData = ['payload' => str_repeat('synthetic-content-', 4096)];
+        $count = 80;
+
+        for ($i = 0; $i < $count; ++$i) {
+            $job = (new JobOffer())->fill([
+                'source' => 'Projection',
+                'sourceCode' => $code,
+                'externalId' => $suffix.'-'.$i,
+                'title' => 'Synthetic reporting offer',
+                'contractType' => 'Projection '.$suffix,
+                'workMode' => 'Hybrid '.$suffix,
+                'description' => str_repeat('synthetic-description ', 1024),
+                'rawData' => $rawData,
+            ]);
+            $job->setEvaluation('fr', 75, [], 450, null, 'PREPARED', null);
+            $occurrence = new JobSourceOccurrence($job, $code, 'Projection', $suffix.'-'.$i);
+            $occurrence->refresh(['rawData' => $rawData + ['alertPlatform' => 'Synthetic Board']], 'PRIMARY', 100);
+            $em->persist($job);
+            $em->persist($occurrence);
+
+            if ($i === 0) {
+                $duplicate = new JobSourceOccurrence($job, $code, 'Projection', $suffix.'-duplicate');
+                $duplicate->refresh(['rawData' => $rawData + ['alertPlatform' => 'Synthetic Board']], 'PRIMARY', 100);
+                $em->persist($duplicate);
+                $em->persist((new Application($job))->fill(['status' => 'INTERVIEW', 'submittedAt' => '2026-08-06T09:00:00+00:00']));
+                $em->persist((new Application($job))->fill(['status' => 'DRAFT']));
+            }
+        }
+        $legacyJob = (new JobOffer())->fill(['source' => $legacy, 'title' => 'Legacy offer without occurrence']);
+        $em->persist($legacyJob);
+        $em->flush();
+        $em->clear();
+
+        $report = static::getContainer()->get(\App\Service\SourceConversionReportService::class)->report();
+        // A report must not attach full offers, occurrences, applications or CVs
+        // to the ORM identity map, regardless of the volume of raw data.
+        self::assertSame([], $em->getUnitOfWork()->getIdentityMap());
+        $sources = array_column($report['sources'], null, 'code');
+        $row = $sources[$code];
+        self::assertSame('Synthetic Board via Projection', $row['name']);
+        self::assertSame($count, $row['offers']);
+        self::assertSame(2, $row['applications']);
+        self::assertSame(1, $row['submitted']);
+        self::assertSame(1, $row['responses']);
+        self::assertSame(1, $row['interviews']);
+        self::assertSame(450, $row['averageProposedTjm']);
+        self::assertEquals(75.0, $row['averageMatchingScore']);
+        self::assertSame(1, $sources['legacy-'.$suffix]['offers']);
+        self::assertSame(0, $sources['legacy-'.$suffix]['applications']);
+        $contracts = array_column($report['contractTypes'], null, 'code');
+        self::assertSame($count, $contracts['projection '.$suffix]['offers']);
+        self::assertSame(2, $contracts['projection '.$suffix]['applications']);
+
+        $client->request('GET', '/api/reporting/source-conversion');
+        self::assertResponseIsSuccessful();
+        self::assertStringContainsString('application/json', (string) $client->getResponse()->headers->get('Content-Type'));
+        $payload = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertEquals($report, $payload);
+    }
+
 }
