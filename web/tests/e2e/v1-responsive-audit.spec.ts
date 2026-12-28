@@ -61,3 +61,48 @@ test.describe('V1 responsive contract', () => {
     expect(refreshBox?.height ?? 0).toBeGreaterThanOrEqual(44);
   });
 });
+
+
+test('long diagnostic content wraps on desktop, tablet and mobile', async ({ page }) => {
+  const longError = 'Diagnostic-' + 'x'.repeat(1600);
+  const longReference = 'Authorization-' + 'y'.repeat(1600);
+  await page.route('**/api/connectors', async (route) => {
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    const connectors = await response.json();
+    expect(connectors.length).toBeGreaterThan(0);
+    await route.fulfill({
+      response,
+      json: connectors.map((connector: Record<string, unknown>, index: number) =>
+        index === 0 ? { ...connector, lastError: longError } : connector
+      ),
+    });
+  });
+  await page.route('**/api/custom-scrapers', async (route) => {
+    await route.fulfill({
+      json: [{
+        id: 900001, name: 'Synthetic diagnostic source', domain: 'example.test',
+        listingUrl: 'https://example.test/' + 'z'.repeat(1000),
+        detailExampleUrl: null, mode: 'AUTO', enabled: false,
+        authorizationConfirmed: false, authorizationCheckedAt: null,
+        authorizationReference: longReference, syncIntervalMinutes: 360,
+        maxPages: 5, maxDetails: 20,
+      }],
+    });
+  });
+
+  for (const width of [390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const [route, message] of [
+      ['/connecteurs', longError],
+      ['/parametres/scraping', longReference],
+    ] as const) {
+      await page.goto(route);
+      const content = page.getByText(message, { exact: true });
+      await expect(content).toBeVisible();
+      // A clipped message is not a successful responsive layout.
+      await expect.poll(() => content.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await expectNoHorizontalOverflow(page);
+    }
+  }
+});
