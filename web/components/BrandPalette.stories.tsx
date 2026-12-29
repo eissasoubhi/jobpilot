@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, within } from 'storybook/test';
 import styles from './BrandPalette.stories.module.css';
 
 const meta = {
@@ -32,7 +32,11 @@ export const Reference: Story = {
     await expect(canvas.getByText('✓ Candidature prête')).toBeVisible();
     const action = canvas.getByRole('button', { name: 'Examiner l’offre' });
     await expect(action).toBeEnabled();
-    action.focus();
+    await userEvent.tab();
     await expect(action).toHaveFocus();
+    await expect(action.matches(':focus-visible')).toBe(true);
+    const outline = getComputedStyle(action);
+    await expect(outline.outlineStyle).toBe('solid');
+    await expect(parseFloat(outline.outlineWidth)).toBeGreaterThanOrEqual(2);
   },
 };
