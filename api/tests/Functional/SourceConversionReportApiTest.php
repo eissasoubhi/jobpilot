@@ -168,7 +168,8 @@ final class SourceConversionReportApiTest extends WebTestCase
 
     public function testProjectionAtCatalogScale(): void
     {
-        static::createClient();
+        $client = static::createClient();
+        $client->disableReboot(); // Keep the isolated fixture transaction visible to the HTTP kernel.
         $em = static::getContainer()->get(EntityManagerInterface::class);
         $connection = $em->getConnection();
         $service = static::getContainer()->get(\App\Service\SourceConversionReportService::class);
@@ -221,6 +222,24 @@ final class SourceConversionReportApiTest extends WebTestCase
                 self::assertLessThan(32 * 1024 * 1024, $additionalBytes, 'Projection allocation budget at '.$count.' offers');
                 fwrite(STDERR, sprintf("Reporting projection: %d synthetic offers, %.1f ms, %.2f MiB additional PHP allocation\n",
                     $count, $elapsedMs, $additionalBytes / 1048576));
+                // Exercise the HTTP kernel with the same uncommitted synthetic fixtures.
+                $previousLimit = ini_get('memory_limit');
+                self::assertNotFalse($previousLimit);
+                self::assertNotFalse(ini_set('memory_limit', '128M'));
+                try {
+                    memory_reset_peak_usage();
+                    $client->request('GET', '/api/reporting/source-conversion');
+                    $httpPeak = memory_get_peak_usage(true);
+                    self::assertResponseStatusCodeSame(200);
+                    self::assertStringContainsString('application/json', (string) $client->getResponse()->headers->get('Content-Type'));
+                    $payload = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+                    self::assertEquals($report, $payload);
+                    self::assertLessThan(128 * 1024 * 1024, $httpPeak);
+                    fwrite(STDERR, sprintf("Reporting HTTP kernel: %d synthetic offers, %.2f MiB total PHP peak\\n", $count, $httpPeak / 1048576));
+                    unset($payload);
+                } finally {
+                    ini_set('memory_limit', $previousLimit);
+                }
                 unset($report, $sources);
             } finally {
                 $connection->rollBack();
