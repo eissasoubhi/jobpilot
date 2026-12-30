@@ -37,3 +37,11 @@ Les chemins Functional sont sous api/tests/Functional ; les specs E2E sous web/t
 5. Avant merge : exact head, backend, frontend/build/Storybook, Docker Compose, Chromium E2E, images requises ; tests de concurrence reproductibles et preuve manuelle si requise. Aucune validation humaine remplacée par automatisation.
 
 Stratégie de référence : [testing.md](testing.md). Statut des tâches : #680 ; chaque preuve doit pointer vers le test et le run exact.
+
+## Contrôle de stabilisation — 2026-12-30
+
+- Main `7f12b16f38ad47398078cb6ec5f2b084f6a92c95` (#690 intégré) : [CI 52612679492](https://github.com/eissasoubhi/jobpilot/actions/runs/52612679492), quatre jobs réussis ; [scan 52612679558](https://github.com/eissasoubhi/jobpilot/actions/runs/52612679558) et [images 52612679735](https://github.com/eissasoubhi/jobpilot/actions/runs/52612679735) réussis. Digests et recette HTTP locale 128 Mio non vérifiés ; #689 reste ouvert.
+- #685 : CI 52047528865 verte sur `31698550d69d4853605af7fe26dd0247ee19464a`, branche en retard de deux commits. Sérialisation après pagination seulement, pas pagination SQL.
+- #684 : CI 52452657566 verte sur `8d3af2ce2f97abe1c2e55f4e9ba43b6617f95a87`, retard d'un commit, recette Storybook requise.
+- #692 : CI 52384525532 réussie sur `a9b49ae4d322fd03ced2e3871ce53bf9cafca30f`, retard d'un commit et PR non fusionnable au contrôle. Fichiers distincts de #684/#685. Vérifier rendu à 390/768/1440 px.
+- Recette #688 : build production isolé, données fictives, même SHA et viewport pour comparaison SiteLens ; vérifier JSON via proxy, mémoire PHP, pagination, overflow, CLS et états d'erreur. Aucun déploiement ni test local revendiqué.
