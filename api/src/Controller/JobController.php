@@ -75,15 +75,9 @@ final class JobController
                 $applications,
                 $reactions[spl_object_id($job)] ?? null,
             );
-            $payload = $job->toArray();
-            $payload['priorityScore'] = $priority['score'];
-            $payload['priorityReasons'] = $priority['reasons'];
-            $payload['priorityComponents'] = $priority['components'];
-
             return [
                 'job' => $job,
-                'payload' => $payload,
-                'priority' => $priority['score'],
+                'priority' => $priority,
             ];
         }, $jobs);
 
@@ -93,18 +87,27 @@ final class JobController
             /** @var JobOffer $bJob */
             $bJob = $b['job'];
 
-            return $this->rankingOrder->compare($aJob, (int) $a['priority'], $bJob, (int) $b['priority']);
+            return $this->rankingOrder->compare($aJob, $a['priority']['score'], $bJob, $b['priority']['score']);
         });
 
-        $payloads = array_column($ranked, 'payload');
         $pagination = ApiPagination::fromRequest($request);
+        $total = count($ranked);
+        $page = $pagination === null ? $ranked : array_slice($ranked, $pagination->offset(), $pagination->limit);
+        $payloads = array_map(static function (array $row): array {
+            $payload = $row['job']->toArray();
+            $payload['priorityScore'] = $row['priority']['score'];
+            $payload['priorityReasons'] = $row['priority']['reasons'];
+            $payload['priorityComponents'] = $row['priority']['components'];
+
+            return $payload;
+        }, $page);
         if ($pagination === null) {
             return new JsonResponse($payloads);
         }
 
         return new JsonResponse([
-            'items' => array_slice($payloads, $pagination->offset(), $pagination->limit),
-            'pagination' => $pagination->metadata(count($payloads)),
+            'items' => $payloads,
+            'pagination' => $pagination->metadata($total),
         ]);
     }
 
