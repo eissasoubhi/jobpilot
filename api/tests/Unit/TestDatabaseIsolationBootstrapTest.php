@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit;
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 final class TestDatabaseIsolationBootstrapTest extends TestCase
@@ -19,6 +20,32 @@ final class TestDatabaseIsolationBootstrapTest extends TestCase
     public function testBootstrapAcceptsDatabaseEndingInTest(): void
     {
         $result = $this->runBootstrap('postgresql://jobpilot:jobpilot@db:5432/jobpilot_test?serverVersion=17');
+
+        self::assertSame(0, $result['exitCode'], $result['stderr']);
+    }
+
+    #[DataProvider('unsafeConnections')]
+    public function testBootstrapRejectsAmbiguousConnections(string $url): void
+    {
+        $result = $this->runBootstrap($url);
+
+        self::assertNotSame(0, $result['exitCode']);
+        self::assertStringContainsString('Unsafe PHPUnit connection', $result['stderr']);
+    }
+
+    public static function unsafeConnections(): iterable
+    {
+        yield 'remote server' => ['postgresql://test:test@remote.invalid/jobpilot_test'];
+        yield 'database override' => ['postgresql://test:test@db/jobpilot_test?dbname=jobpilot'];
+        yield 'encoded override' => ['postgresql://test:test@db/jobpilot_test?%64bname=jobpilot'];
+        yield 'host override' => ['postgresql://test:test@db/jobpilot_test?host=remote.invalid'];
+        yield 'wrong driver' => ['mysql://test:test@db/jobpilot_test'];
+        yield 'ambiguous path' => ['postgresql://test:test@db/other%2Fjobpilot_test'];
+    }
+
+    public function testBootstrapAcceptsCiConnectionOptions(): void
+    {
+        $result = $this->runBootstrap('postgresql://test:test@127.0.0.1:5432/jobpilot_test?serverVersion=17&charset=utf8');
 
         self::assertSame(0, $result['exitCode'], $result['stderr']);
     }

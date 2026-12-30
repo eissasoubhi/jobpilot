@@ -30,6 +30,28 @@ if ($databaseName === '' || !str_ends_with($databaseName, '_test')) {
     ));
 }
 
+// Doctrine accepts connection overrides in the URL query. Reject them rather
+// than validating a path that may not be the effective database.
+$parts = parse_url($testDatabaseUrl);
+if (!is_array($parts)
+    || !in_array($parts['scheme'] ?? '', ['postgres', 'postgresql'], true)
+    || !in_array($parts['host'] ?? '', ['db', 'localhost', '127.0.0.1', '[::1]'], true)
+    || isset($parts['fragment'])
+    || !preg_match('/^[a-zA-Z0-9_]+_test$/D', $databaseName)
+) {
+    throw new RuntimeException('Unsafe PHPUnit connection: expected an isolated local PostgreSQL test database.');
+}
+
+foreach (explode('&', $parts['query'] ?? '') as $parameter) {
+    if ($parameter === '') {
+        continue;
+    }
+    $key = rawurldecode(explode('=', $parameter, 2)[0]);
+    if (!in_array($key, ['serverVersion', 'charset'], true)) {
+        throw new RuntimeException('Unsafe PHPUnit connection: unexpected database URL query parameter.');
+    }
+}
+
 putenv('DATABASE_URL='.$testDatabaseUrl);
 $_ENV['DATABASE_URL'] = $testDatabaseUrl;
 $_SERVER['DATABASE_URL'] = $testDatabaseUrl;
