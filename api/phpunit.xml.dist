@@ -14,8 +14,14 @@
     <env name="APP_ENCRYPTION_KEY" value="" force="true"/>
   </php>
   <testsuites>
-    <testsuite name="JobPilot">
-      <directory>tests</directory>
+    <testsuite name="Unit">
+      <directory>tests/Unit</directory>
+    </testsuite>
+    <testsuite name="Service">
+      <directory>tests/Service</directory>
+    </testsuite>
+    <testsuite name="Functional">
+      <directory>tests/Functional</directory>
     </testsuite>
   </testsuites>
 </phpunit>

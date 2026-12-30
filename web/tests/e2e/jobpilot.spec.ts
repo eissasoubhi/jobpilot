@@ -14,6 +14,22 @@ function watchForBrowserFailures(page: Page): string[] {
   return failures;
 }
 
+test('reporting endpoints return JSON through the Next.js proxy', async ({ request }) => {
+  const dashboard = await request.get('/api/dashboard');
+  expect(dashboard.status()).toBe(200);
+  expect(dashboard.headers()['content-type']).toContain('application/json');
+  expect(await dashboard.json()).toHaveProperty('period.days', 7);
+
+  const conversion = await request.get('/api/reporting/source-conversion');
+  expect(conversion.status()).toBe(200);
+  expect(conversion.headers()['content-type']).toContain('application/json');
+  const payload = await conversion.json();
+  expect(Array.isArray(payload.sources)).toBe(true);
+  expect(Array.isArray(payload.contractTypes)).toBe(true);
+  expect(Array.isArray(payload.workModes)).toBe(true);
+  expect(typeof payload.totals.offers).toBe('number');
+});
+
 test('all main pages load without browser or server errors', async ({ page }) => {
   const failures = watchForBrowserFailures(page);
   const routes = [
@@ -93,7 +109,17 @@ test('profile, CV, job preparation, source filtering, Offers consolidation and p
   await dialog.getByLabel('TJM minimum').fill('480');
   await dialog.getByLabel('TJM maximum').fill('600');
   await dialog.getByLabel('Description').fill('Nous recherchons un développeur senior PHP Symfony React TypeScript Docker API Platform avec 11 ans d’expérience.');
+  const createdResponse = page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/api/jobs' && response.request().method() === 'POST'
+  );
   await dialog.getByRole('button', { name: 'Analyser et enregistrer' }).click();
+  const created = await createdResponse;
+  expect(created.ok()).toBe(true);
+  const createdJob = await created.json();
+  const detail = await page.request.get(`/api/jobs/${createdJob.id}`);
+  expect(detail.status()).toBe(200);
+  expect(detail.headers()['content-type']).toContain('application/json');
+  expect(await detail.json()).toMatchObject({ id: createdJob.id, title: jobTitle });
 
   const jobHeading = page.getByRole('heading', { name: jobTitle, level: 3, exact: true });
   await expect(jobHeading).toBeVisible();
