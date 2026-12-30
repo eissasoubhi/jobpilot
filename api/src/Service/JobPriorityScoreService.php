@@ -234,8 +234,7 @@ final class JobPriorityScoreService
 
     private function confidenceScore(JobOffer $job): int
     {
-        $payload = $job->toArray();
-        $reasons = is_array($payload['scoreReasons'] ?? null) ? $payload['scoreReasons'] : [];
+        $reasons = $job->getScoreReasons();
         $aiConfidence = null;
         foreach ($reasons as $reason) {
             if (!is_string($reason)) {
@@ -273,12 +272,15 @@ final class JobPriorityScoreService
 
         $totalSubmitted = 0;
         $weightedObserved = 0.0;
-        $sources = $job->toArray()['sources'] ?? [];
-        foreach (is_array($sources) ? $sources : [] as $source) {
-            if (!is_array($source)) {
-                continue;
-            }
-            $code = strtolower(trim((string) ($source['sourceCode'] ?? '')));
+        $codes = [];
+        foreach ($job->getOccurrences() as $occurrence) {
+            $codes[] = $occurrence->getSourceCode();
+        }
+        if ($codes === []) {
+            $codes[] = $job->getSourceCode() ?? strtolower(preg_replace('/[^a-z0-9]+/i', '-', $job->getSource()) ?? 'manual');
+        }
+        foreach ($codes as $sourceCode) {
+            $code = strtolower(trim($sourceCode));
             if ($code === '' || !isset($sourcePerformance[$code])) {
                 continue;
             }

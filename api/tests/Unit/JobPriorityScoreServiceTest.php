@@ -202,6 +202,18 @@ final class JobPriorityScoreServiceTest extends TestCase
         self::assertSame(50, $priority['components']['history']);
     }
 
+    public function testLegacySourceFallbackPreservesHistoricalScore(): void
+    {
+        $job = $this->job(85, '-8 hours', 'CDI', 'Paris', 'Hybride', 55000);
+        $job->fill(['source' => 'Legacy Board', 'sourceCode' => null]);
+
+        $priority = $this->service->evaluate($job, $this->profile(), [
+            'legacy-board' => ['submitted' => 20, 'responseRate' => 100, 'interviewRate' => 100],
+        ]);
+
+        self::assertSame(83, $priority['components']['history']);
+    }
+
     public function testHardRejectedOfferHasZeroPriority(): void
     {
         $profile = $this->profile();
