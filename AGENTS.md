@@ -32,6 +32,10 @@ These are expert perspectives, not permission to bypass product, privacy, access
 7. After a merge advances `main`, re-check active branches for drift before merging the next lane.
 8. Report only meaningful merges, material findings, or blockers that require user action. Otherwise continue without noisy status messages.
 
+## Standing merge authorization (2026-12-27)
+
+The repository owner has explicitly authorized autonomous merges of ordinary PRs within the approved JobPilot scope. The roadmap coordinator owns the sequential merge operation; implementation lanes prepare and review PRs. Before each merge, review the exact diff, verify acceptance criteria, resolve change requests, ensure the branch is up to date with `main`, and require all four CI gates plus applicable security and deployment image checks on the exact head. Preserve GitHub protections and all issue-specific manual gates. Recheck base and head immediately before merging, pin the expected head SHA, and verify post-merge CI before release. Human approval is still required for decisions outside the approved scope or indispensable manual evidence. This standing authorization does not authorize VM access, deployment, external submissions, real messages or destructive data operations.
+
 ## Branch and PR discipline
 
 - Use one concern per branch/PR.
