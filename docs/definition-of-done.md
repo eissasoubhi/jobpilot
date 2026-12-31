@@ -65,4 +65,4 @@ Une fonctionnalité est terminée uniquement lorsque les éléments pertinents c
 - La PR décrit problème, solution, risques, tests et rollback.
 - Aucun secret ou fichier généré n’est commité.
 - La PR est mergeable.
-- Le merge est effectué seulement après validation explicite du propriétaire du projet.
+- Le propriétaire autorise depuis le 27/12/2026 le merge autonome des PR ordinaires du périmètre validé, après revue du diff, critères d'acceptation satisfaits, branche synchronisée avec main, CI complète verte sur le SHA exact, protections GitHub respectées et validations manuelles indispensables obtenues. Le pilotage réalise les merges séquentiellement, vérifie le commit intégré et ses contrôles avant release. Une décision hors périmètre ou une validation manuelle indispensable reste soumise à l'utilisateur. Cette autorisation ne couvre aucun déploiement ni action externe ou destructive.
