@@ -2,6 +2,14 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { dashboardPayload } from '../fixtures/dashboard';
 
+type LayoutShiftEvidence = { value: number; startTime: number };
+
+declare global {
+  interface Window {
+    dashboardLayoutShifts: LayoutShiftEvidence[];
+  }
+}
+
 async function mockDashboard(page: Page) {
   const requests: string[] = [];
   await page.route('**/api/**', async route => {
@@ -29,8 +37,8 @@ for (const width of [390, 768, 1440]) {
       await route.fulfill({ json: dashboardPayload });
     });
     await page.addInitScript(() => {
-      const shifts: Array<{ value: number; startTime: number }> = [];
-      Object.assign(window, { dashboardLayoutShifts: shifts });
+      const shifts: LayoutShiftEvidence[] = [];
+      window.dashboardLayoutShifts = shifts;
       new PerformanceObserver(list => {
         for (const entry of list.getEntries() as Array<PerformanceEntry & { hadRecentInput: boolean; value: number }>) {
           if (!entry.hadRecentInput) shifts.push({ value: entry.value, startTime: entry.startTime });
@@ -62,7 +70,7 @@ for (const width of [390, 768, 1440]) {
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
     await chart.scrollIntoViewIfNeeded();
     await test.info().attach(`activity-${width}`, { body: await chart.screenshot(), contentType: 'image/png' });
-    const shifts = await page.evaluate(() => (window as Window & {dashboardLayoutShifts: Array<{value: number; startTime: number}>}).dashboardLayoutShifts);
+    const shifts = await page.evaluate(() => window.dashboardLayoutShifts);
     let cls = 0;
     let windowValue = 0;
     let windowStart = -Infinity;
