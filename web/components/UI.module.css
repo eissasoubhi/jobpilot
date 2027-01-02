@@ -21,6 +21,8 @@
 
 .errorBoxContent {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 100%;
   gap: var(--space-1);
   min-width: 0;
 }
@@ -33,6 +35,7 @@
 
 .errorBoxMessage,
 .errorBoxImpact {
+  overflow-wrap: anywhere;
   font-size: 0.8125rem;
   line-height: 1.45;
 }
@@ -110,6 +113,8 @@
 
 .dataList {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
