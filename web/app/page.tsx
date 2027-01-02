@@ -3,8 +3,10 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 
+import { ActivityChart, type ActivityDay } from '@/components/dashboard/ActivityChart';
+import { Skeleton, SkeletonGroup } from '@/components/Skeleton';
 import { MarketSkillsCard } from '@/components/dashboard/MarketSkillsCard';
-import { Badge, Card, ErrorBox, Loading, PageHeader } from '@/components/UI';
+import { Badge, Card, ErrorBox, PageHeader } from '@/components/UI';
 import { api } from '@/lib/api';
 import { getErrorMessage } from '@/lib/errors';
 import type { Job } from '@/lib/types';
@@ -71,11 +73,7 @@ type DashboardData = {
     label: string;
     value: number;
   }>;
-  trend: Array<{
-    date: string;
-    jobs: number;
-    submitted: number;
-  }>;
+  trend: ActivityDay[];
   automation: {
     matchingThreshold: number;
     autoPrepare: boolean;
@@ -115,10 +113,6 @@ const quickLinks = [
 
 function formatRate(value: number): string {
   return `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 1 }).format(value)} %`;
-}
-
-function formatDay(value: string): string {
-  return new Intl.DateTimeFormat('fr-FR', { weekday: 'short' }).format(new Date(`${value}T12:00:00`));
 }
 
 function formatDateTime(value: string | null): string {
@@ -176,9 +170,40 @@ function KpiCard({
   );
 }
 
+const dashboardDescription = 'L’essentiel pour savoir où tu en es, ce qui évolue et quoi faire maintenant.';
+
+function DashboardLoading() {
+  return (
+    <SkeletonGroup className={styles.loadingGrid} label="Chargement du tableau de bord">
+      <div className={styles.kpiGrid} aria-hidden="true">
+        {[0, 1, 2, 3].map(index => (
+          <Card className={styles.kpiCard} key={index}>
+            <Skeleton width="70%" height={15} />
+            <Skeleton width={72} height={32} />
+            <Skeleton width="80%" height={16} />
+          </Card>
+        ))}
+      </div>
+      <div className={styles.primaryGrid} aria-hidden="true">
+        <Card className={styles.attentionCard}>
+          <Skeleton width="70%" height={24} />
+          <div className={styles.loadingRows}>
+            {[0, 1, 2].map(index => <Skeleton key={index} height={60} />)}
+          </div>
+        </Card>
+        <Card className={styles.activityCard}>
+          <Skeleton width="60%" height={24} />
+          <div className={styles.loadingRows}><Skeleton height={205} /></div>
+        </Card>
+      </div>
+    </SkeletonGroup>
+  );
+}
+
 export default function DashboardPage() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -199,7 +224,7 @@ export default function DashboardPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [attempt]);
 
   const attentionItems = useMemo<AttentionItem[]>(() => {
     if (data === null) return [];
@@ -248,20 +273,29 @@ export default function DashboardPage() {
     ];
   }, [data]);
 
-  if (error !== '') {
+  if (error !== '' || data === null) {
     return (
-      <>
-        <PageHeader title="Tableau de bord" />
-        <ErrorBox message={error} />
-      </>
+      <div className={styles.dashboard}>
+        <PageHeader
+          title="Tableau de bord"
+          description={dashboardDescription}
+          actions={error === '' ? <Skeleton width={180} height={40} /> : undefined}
+        />
+        {error !== '' ? (
+          <ErrorBox
+            title="Tableau de bord indisponible"
+            message="Les indicateurs n’ont pas pu être chargés."
+            details={error}
+            onRetry={() => {
+              setError('');
+              setAttempt(value => value + 1);
+            }}
+          />
+        ) : <DashboardLoading />}
+      </div>
     );
   }
 
-  if (data === null) {
-    return <Loading />;
-  }
-
-  const maxTrend = Math.max(1, ...data.trend.flatMap((item) => [item.jobs, item.submitted]));
   const maxPipeline = Math.max(1, ...data.pipeline.map((item) => item.value));
   const pendingAttention = attentionItems.reduce((total, item) => total + item.count, 0);
   const focusItem = attentionItems.find((item) => item.count > 0) ?? null;
@@ -270,7 +304,7 @@ export default function DashboardPage() {
     <div className={styles.dashboard}>
       <PageHeader
         title="Tableau de bord"
-        description="L’essentiel pour savoir où tu en es, ce qui évolue et quoi faire maintenant."
+        description={dashboardDescription}
         actions={focusItem !== null
           ? <Link className="btn" href={focusItem.href}>{focusItem.action}</Link>
           : <Link className="btn" href="/offres/review">Ouvrir la Review Queue</Link>}
@@ -351,43 +385,7 @@ export default function DashboardPage() {
           )}
         </Card>
 
-        <Card className={styles.activityCard}>
-          <div className={styles.sectionHeading}>
-            <div>
-              <span className={styles.eyebrow}>7 jours</span>
-              <h2>Activité récente</h2>
-            </div>
-            <div className={styles.legend} aria-label="Légende du graphique">
-              <span><i className={styles.legendJobs} />Offres</span>
-              <span><i className={styles.legendSubmitted} />Envoyées</span>
-            </div>
-          </div>
-
-          <div
-            className={styles.activityChart}
-            role="img"
-            aria-label="Évolution des offres détectées et candidatures envoyées sur les sept derniers jours"
-          >
-            {data.trend.map((item) => (
-              <div className={styles.activityDay} key={item.date}>
-                <div className={styles.barArea}>
-                  <span
-                    className={styles.jobBar}
-                    style={{ height: `${item.jobs === 0 ? 3 : Math.max(10, (item.jobs / maxTrend) * 100)}%` }}
-                    title={`${item.jobs} offre(s)`}
-                  />
-                  <span
-                    className={styles.submittedBar}
-                    style={{ height: `${item.submitted === 0 ? 3 : Math.max(10, (item.submitted / maxTrend) * 100)}%` }}
-                    title={`${item.submitted} candidature(s) envoyée(s)`}
-                  />
-                </div>
-                <strong>{formatDay(item.date)}</strong>
-                <small>{item.jobs} / {item.submitted}</small>
-              </div>
-            ))}
-          </div>
-        </Card>
+        <ActivityChart trend={data.trend} days={data.period.days} />
       </section>
 
       <section className={styles.analyticsGrid}>
@@ -407,7 +405,7 @@ export default function DashboardPage() {
                   <strong>{item.value}</strong>
                 </div>
                 <div className={styles.pipelineTrack}>
-                  <span style={{ width: `${Math.max(item.value > 0 ? 3 : 0, (item.value / maxPipeline) * 100)}%` }} />
+                  <span style={{ width: `${(item.value / maxPipeline) * 100}%` }} />
                 </div>
               </div>
             ))}

@@ -1,98 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import DashboardPage from '@/app/page';
 
-const dashboardPayload = {
-  period: { days: 7, from: '2026-08-05', to: '2026-08-11' },
-  comparison: {
-    newJobs: { current: 8, previous: 6, deltaPercent: 33.3 },
-    submitted: { current: 4, previous: 2, deltaPercent: 100 },
-  },
-  counts: {
-    jobs: 24,
-    newJobs: 8,
-    qualifiedJobs: 14,
-    applications: 10,
-    prepared: 3,
-    submitted: 7,
-    submittedRecently: 4,
-    interviews: 2,
-    rejected: 1,
-    positionings: 1,
-    messages: 5,
-    actionMessages: 2,
-    followUpsDue: 1,
-    missingCv: 0,
-    failedSubmissions: 0,
-  },
-  performance: {
-    responseRate: 57.1,
-    interviewRate: 28.6,
-    responses: 4,
-    averageScore: 86,
-    firstResponseMedianHours: 36,
-    firstResponseMeasured: 3,
-  },
-  sourcePerformance: {
-    trackedSources: 3,
-    leaders: [
-      {
-        code: 'freework',
-        name: 'Free-Work',
-        submitted: 4,
-        responses: 2,
-        interviews: 1,
-        responseRate: 50,
-        interviewRate: 25,
-        averageMatchingScore: 88.5,
-        lowVolume: false,
-      },
-      {
-        code: 'france-travail',
-        name: 'France Travail',
-        submitted: 2,
-        responses: 1,
-        interviews: 0,
-        responseRate: 50,
-        interviewRate: 0,
-        averageMatchingScore: 84,
-        lowVolume: true,
-      },
-    ],
-  },
-  pipeline: [
-    { key: 'detected', label: 'Offres détectées', value: 24 },
-    { key: 'qualified', label: 'Score ≥ 85', value: 14 },
-    { key: 'prepared', label: 'Candidatures préparées', value: 10 },
-    { key: 'submitted', label: 'Envoyées', value: 7 },
-    { key: 'interviews', label: 'Entretiens', value: 2 },
-  ],
-  trend: [
-    { date: '2026-08-05', jobs: 1, submitted: 0 },
-    { date: '2026-08-06', jobs: 2, submitted: 1 },
-    { date: '2026-08-07', jobs: 0, submitted: 0 },
-    { date: '2026-08-08', jobs: 1, submitted: 1 },
-    { date: '2026-08-09', jobs: 2, submitted: 0 },
-    { date: '2026-08-10', jobs: 1, submitted: 1 },
-    { date: '2026-08-11', jobs: 1, submitted: 1 },
-  ],
-  automation: {
-    matchingThreshold: 85,
-    autoPrepare: true,
-    autoSubmitEnabled: false,
-    autoSubmitThreshold: 90,
-    autoSubmitDailyLimit: 5,
-    targetJobsCount: 7,
-  },
-  connectors: {
-    total: 6,
-    operational: 5,
-    needsAttention: 1,
-    lastSyncedAt: '2026-08-11T17:45:00+02:00',
-  },
-  recentJobs: [],
-};
+import { dashboardPayload } from '../fixtures/dashboard';
 
 describe('DashboardPage', () => {
   afterEach(() => {
@@ -111,6 +22,9 @@ describe('DashboardPage', () => {
     expect(screen.getByText('Focus du jour')).toBeInTheDocument();
     expect(screen.getByText('À faire maintenant')).toBeInTheDocument();
     expect(screen.getByText('Activité récente')).toBeInTheDocument();
+    const activity = screen.getByRole('list', { name: 'Activité par jour' });
+    expect(within(activity).getAllByRole('listitem')).toHaveLength(7);
+    expect(within(activity).getAllByRole('listitem')[2]).toHaveTextContent('Offres détectées : 0 / Candidatures envoyées : 0');
     expect(screen.getByText('Parcours global')).toBeInTheDocument();
     expect(screen.getByText('Performance')).toBeInTheDocument();
     expect(screen.getByText('Actions & configuration')).toBeInTheDocument();
@@ -122,6 +36,34 @@ describe('DashboardPage', () => {
     expect(screen.getByText('+33,3 % vs 7 j précédents')).toBeInTheDocument();
     expect(screen.getByText('+100 % vs 7 j précédents')).toBeInTheDocument();
     expect(screen.getByText(/Priorité recommandée :/)).toHaveTextContent('Messages à traiter');
+  });
+
+  it('keeps the title while loading and recovers from a read error after retry', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: 'Service indisponible' }), { status: 503, headers: { 'Content-Type': 'application/json' } }))
+      .mockResolvedValue(new Response(JSON.stringify(dashboardPayload), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+    render(<DashboardPage />);
+
+    expect(screen.getByRole('heading', { name: 'Tableau de bord' })).toBeVisible();
+    expect(screen.getByRole('status', { name: 'Chargement du tableau de bord' })).toBeInTheDocument();
+    await screen.findByText('Tableau de bord indisponible');
+    expect(screen.getByText('Voir le diagnostic')).toBeVisible();
+    expect(screen.getByText('Service indisponible')).not.toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Réessayer' }));
+    await screen.findByRole('list', { name: 'Activité par jour' });
+    expect(fetchMock.mock.calls.filter(([url]) => url === '/api/dashboard')).toHaveLength(2);
+    expect(screen.queryByText('Tableau de bord indisponible')).not.toBeInTheDocument();
+  });
+
+  it('distinguishes an empty series from recorded zero counts', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ ...dashboardPayload, trend: [] }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })));
+    render(<DashboardPage />);
+    expect(await screen.findByText('Aucune donnée d’activité disponible sur cette période.')).toBeVisible();
+    expect(screen.queryByRole('list', { name: 'Activité par jour' })).not.toBeInTheDocument();
   });
 
   it('uses the most urgent pending action as the primary dashboard shortcut', async () => {
