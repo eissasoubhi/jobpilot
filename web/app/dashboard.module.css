@@ -3,6 +3,17 @@
   gap: var(--space-6);
 }
 
+.loadingGrid {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.loadingRows {
+  display: grid;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
 .kpiGrid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -232,7 +243,7 @@
   justify-content: flex-end;
   gap: 7px 12px;
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .legend span {
@@ -252,7 +263,7 @@
 }
 
 .legendSubmitted {
-  background: #8da2ee;
+  background: #657cb8;
 }
 
 .activityChart {
@@ -261,21 +272,24 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: var(--space-2);
   align-items: end;
-  padding: 14px 6px 0;
+  margin: 0;
+  padding: 14px 0 0;
   border-top: 1px solid var(--color-border);
-  background-image: linear-gradient(to top, color-mix(in srgb, var(--color-border) 70%, transparent) 1px, transparent 1px);
-  background-size: 100% 25%;
+  list-style: none;
 }
 
 .activityDay {
   min-width: 0;
   display: grid;
   grid-template-rows: 180px auto auto;
+  grid-template-areas: 'bars' 'date' 'values';
   gap: 5px;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .barArea {
+  grid-area: bars;
   display: flex;
   align-items: flex-end;
   justify-content: center;
@@ -284,9 +298,8 @@
 
 .barArea span {
   width: min(14px, 38%);
-  min-height: 3px;
-  border-radius: 5px 5px 2px 2px;
-  transition: height var(--motion-fast) ease;
+  height: var(--bar-size);
+  border-radius: 4px 4px 0 0;
 }
 
 .jobBar {
@@ -294,18 +307,32 @@
 }
 
 .submittedBar {
-  background: #9bb1ff;
+  background: #657cb8;
 }
 
-.activityDay strong {
-  color: #48546a;
-  font-size: 10px;
-  text-transform: capitalize;
+.activityDay time {
+  grid-area: date;
+  color: var(--color-text);
+  font-size: 11px;
+  font-weight: 650;
 }
 
-.activityDay small {
-  color: #8a93a3;
-  font-size: 9px;
+.activityValues {
+  grid-area: values;
+  color: var(--color-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.screenReaderOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .pipeline {
@@ -558,7 +585,8 @@
 }
 
 @media (max-width: 700px) {
-  .dashboard {
+  .dashboard,
+  .loadingGrid {
     gap: var(--space-4);
   }
 
@@ -588,28 +616,45 @@
   }
 
   .activityChart {
-    min-height: 205px;
-    gap: 3px;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
   }
 
   .activityDay {
-    grid-template-rows: 145px auto auto;
+    grid-template-columns: minmax(68px, 1fr) minmax(0, 1.5fr) minmax(66px, 1fr);
+    grid-template-rows: auto;
+    grid-template-areas: 'date bars values';
+    align-items: center;
+    text-align: left;
+  }
+
+  .barArea {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
   }
 
   .barArea span {
-    width: min(10px, 42%);
+    width: var(--bar-size);
+    height: 7px;
+    border-radius: 0 4px 4px 0;
+  }
+
+  .activityValues {
+    text-align: right;
   }
 
   .legend {
-    display: none;
+    flex-direction: column;
+    align-items: flex-end;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .kpiCard,
   .attentionRow,
-  .quickLink,
-  .barArea span {
+  .quickLink {
     transition: none;
   }
 }
